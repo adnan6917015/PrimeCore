@@ -695,6 +695,7 @@ input:focus,select:focus,textarea:focus{transform:translateY(-1px)}
 </section>
 
 <section class="view" id="packages"><div class="hd"><div><h1>Choose your <b>package</b></h1><p class="mu">Tap a package to see what is included. Rates are proposed, not guaranteed.</p></div></div>
+<div class="c" id="pkgProfit" style="margin-bottom:14px"></div>
 <div class="g g3" id="pkgs"></div>
 <div class="c" style="margin-bottom:14px"><p style="margin:0 0 12px">Larger deposits earn the same daily rate as the top package. Additional rewards at plan completion are agreed directly with the company.</p><button class="btn gd sm" id="bigdep">Contact the company</button></div>
 
@@ -854,10 +855,10 @@ var PK=[
 {n:"SENIOR",min:501,max:1500,rate:2.5,inc:["Growth tier","100-day plan, profit added every 24 hours","Full terms shown before you confirm"]},
 {n:"SPECIAL",min:1501,max:1000000,rate:3,inc:["Advanced tier","100-day plan, profit added every 24 hours","Full terms shown before you confirm"]}];
 var PLAN_DAYS=100,DAY=864e5;
-function planOf(a){for(var i=0;i<PK.length;i++)if(a>=PK[i].min&&a<=PK[i].max)return PK[i];return null}
+function planOf(a){if(!(a>=PK[0].min))return null;for(var i=0;i<PK.length;i++)if(a<=PK[i].max)return PK[i];return PK[PK.length-1]}
 function plans(){var now=Date.now();
  if(SUM&&SUM.plans){return SUM.plans.map(function(x){var t=new Date(x.started_at).getTime(),k=planOf(+x.principal)||{n:"",rate:+x.rate};
-  return{start:t,amt:+x.principal,pk:k,daily:+x.daily,days:+x.days_paid,left:(+x.total_days)-(+x.days_paid),earned:+x.earned,active:x.status==="ACTIVE",ends:new Date(x.ends_at).getTime()}})}
+  return{start:t,amt:+x.principal,pk:k,daily:isFinite(+x.daily)&&x.daily!==null&&x.daily!==""?+x.daily:(+x.principal)*(k.rate/100),days:+x.days_paid,left:(+x.total_days)-(+x.days_paid),earned:+x.earned,active:x.status==="ACTIVE",ends:new Date(x.ends_at).getTime()}})}
  return W.dep.filter(function(r){return r.st==="CREDITED"}).map(function(r){var t=new Date(r.d.replace(" ","T")+":00Z").getTime(),k=planOf(r.a);if(!k||isNaN(t))return null;
  var el=Math.max(0,Math.floor((now-t)/DAY)),days=Math.min(PLAN_DAYS,el),dl=r.a*k.rate/100;
  return{start:t,amt:r.a,pk:k,daily:dl,days:days,left:PLAN_DAYS-days,earned:dl*days,active:el<PLAN_DAYS,ends:t+PLAN_DAYS*DAY}}).filter(Boolean)}
@@ -1235,16 +1236,23 @@ function wtrack(){
 function stats(){
  $("gr").innerHTML=T("Welcome back")+", <b>"+esc(D.name)+"</b>";
  var m=function(n){return"$"+Number(n).toFixed(2)},sm=function(a,k){return a.filter(function(r){return r.st===k}).reduce(function(t,r){return t+r.a},0)};
- var PL=plans(),dly=PL.filter(function(x){return x.active}).reduce(function(t,x){return t+x.daily},0),ern=PL.reduce(function(t,x){return t+x.earned},0),nxt=PL.filter(function(x){return x.active}).sort(function(a,b){return a.ends-b.ends})[0];
+ var PL=plans(),dly=PL.filter(function(x){return x.active}).reduce(function(t,x){return t+x.daily},0),ern=PL.reduce(function(t,x){return t+x.earned},0),nxt=PL.filter(function(x){return x.active}).sort(function(a,b){return b.start-a.start})[0];
  var dep=sm(W.dep,"CREDITED"),wdp=sm(W.wd,"PAID"),wpe=sm(W.wd,"PENDING"),pk=PK[D.pkg],refs=Math.max(D.refs,TREE.children.length);
  var card=function(s){return'<div class="c st hv '+(s[3]||"")+'"><small>'+s[0]+'</small><div class="v">'+s[1]+'</div><div class="sub">'+s[2]+'</div></div>'};
  $("stg").innerHTML=[["Wallet Balance",m(W.bal),"Available to withdraw","f"],["Daily Profit",m(dly),'Added every 24 hours<br><b id="dpcd"></b>'],["Total Deposit",m(dep),"Confirmed deposits"],["Pending Withdrawals",m(wpe),"Processed in 24 to 48 hours"]].map(card).join("");
  $("mini").innerHTML=[["Plan Progress",nxt?nxt.days+" / "+PLAN_DAYS+" days":(PL.length?"Completed":"No active plan"),nxt?'<div class="pprog"><i style="width:'+Math.min(100,nxt.days/PLAN_DAYS*100).toFixed(1)+'%"></i></div>'+nxt.left+" days left &middot; ends "+new Date(nxt.ends).toISOString().slice(0,10):"Each deposit runs a "+PLAN_DAYS+"-day plan"],["Direct Referrals",refs,"Your 1st line"],["Total Profit Earned",m(ern),"From your "+PLAN_DAYS+"-day plans"],["Total Withdraw",m(wdp),"Total paid out"]].map(card).join("");
- pchart(PL);heat(PL);
+ pchart(PL);heat(PL);pkgProfit();
  var nx=MS.filter(function(m){return D.qual<m.q})[0];
  $("nx").innerHTML=nx?ring(D.qual/nx.q*100,D.qual+"/"+nx.q)+'<div><h3>Next reward</h3><p class="mu">$'+nx.a+' at '+nx.q+' qualified referrals today.</p><button class="btn sm" style="margin-top:10px" data-go="challenge">Open daily bonus</button></div>':'<div><h3>All milestones reached</h3><p class="mu">Claim your rewards in Daily Bonus.</p></div>';
 }
-function pkgs(){
+function pkgProfit(){var e=$("pkgProfit");if(!e)return;
+ var PL=plans(),R=PK.map(function(p){return{n:p.n,rate:p.rate,c:0,dep:0,day:0,earn:0}}),O={n:"Other",rate:null,c:0,dep:0,day:0,earn:0,u:0};
+ PL.forEach(function(x){var i=PK.indexOf(x.pk),r=i<0?O:R[i];if(i<0)O.u=1;r.earn+=x.earned||0;if(x.active){r.c++;r.dep+=x.amt||0;r.day+=x.daily||0}});
+ if(O.u)R.push(O);
+ var T={c:0,dep:0,day:0,earn:0};R.forEach(function(r){T.c+=r.c;T.dep+=r.dep;T.day+=r.day;T.earn+=r.earn});
+ var row=function(r,b){var w=b?function(v){return"<b>"+v+"</b>"}:function(v){return v};return"<tr><td>"+w(esc(r.n))+"</td><td>"+(r.rate===null||r.rate===undefined?"-":r.rate+"%")+"</td><td>"+w(pm(r.dep))+' <small class="mu">('+r.c+(r.c===1?" plan":" plans")+")</small></td><td>"+w(pm(r.day))+"</td><td>"+w(pm(r.earn))+"</td></tr>"};
+ e.innerHTML='<div class="row"><h3>Your profit by package</h3><small class="mu">Each deposit earns the daily rate of its own package</small></div><div class="scroll"><table style="margin-top:12px"><thead><tr><th>Package</th><th>Daily rate</th><th>Active deposits</th><th>Profit per day</th><th>Total earned</th></tr></thead><tbody>'+R.map(function(r){return row(r)}).join("")+row({n:"Total",rate:null,c:T.c,dep:T.dep,day:T.day,earn:T.earn},1)+"</tbody></table></div>"}
+function pkgs(){pkgProfit();
  $("pkgs").innerHTML=PK.map(function(p,i){return'<div class="c pk hv'+(i===4?' u':'')+(i===D.pkg?' sel':'')+'" data-i="'+i+'" tabindex="0"><div class="row"><span class="tag'+(i===D.pkg?' pd':'')+'">'+(i===D.pkg?'Your package':'Package')+'</span></div><h3 style="margin-top:10px">'+p.n+'</h3><div class="pr">'+p.p+'</div><div class="rt"><small>Proposed daily rate</small><b>'+p.rate+'%</b></div><div class="rt"><small>Plan duration</small><b>100 days</b></div><ul>'+p.inc.map(function(x){return"<li>"+x+"</li>"}).join("")+'</ul><div class="more"><p style="margin-bottom:10px">Earnings are credited only from verified, approved revenue. Fees, lock period and withdrawal terms apply.</p><button class="btn gd sm" data-pick="'+i+'">Select package</button></div></div>'}).join("");
  document.querySelectorAll(".pk").forEach(function(c){c.onclick=function(e){if(e.target.closest("[data-pick]"))return;c.classList.toggle("sel")}});
  document.querySelectorAll("[data-pick]").forEach(function(b){b.onclick=function(){D.pkg=+b.dataset.pick;D.audit.unshift("Package set to "+PK[D.pkg].n+"");sfx.ok();toast("Package selected: "+PK[D.pkg].n);pkgs();stats()}});
