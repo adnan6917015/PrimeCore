@@ -1310,9 +1310,11 @@ document.addEventListener("drop",function(e){var c=e.target.closest&&e.target.cl
 var RN=["JUNIOR","SENIOR","SPECIAL"];
 var SAL=[{t:200,s:250,rk:1,n:5},{t:500,s:500,rk:2,n:10},{t:1000,s:1000,rk:2,n:20}];
 var SALD={line1:{},team:0};
+var LSAL=0;
 function salary(){
  salaryDraw();
  if(!sb)return;
+ var _n=Date.now();if(_n-LSAL<80000)return;LSAL=_n;
  sb.rpc("my_team_full").then(function(r){
   var j=(r&&r.data)||{},m=j.members||[];
   SALD.team=m.length;salaryDraw();
@@ -1360,15 +1362,18 @@ function loadWallet(quiet){
   W.dep.forEach(function(x){if(old.indexOf(x.id)>-1&&x.st==="CREDITED"){burst(innerWidth/2,innerHeight/3);sfx.ok();toast("Deposit confirmed: $"+x.a.toFixed(2));primeNotify("Deposit confirmed","$"+x.a.toFixed(2)+" USDT credited. Your 100-day plan has started.")}});
   if(d.is_admin!==IS_ADMIN){IS_ADMIN=!!d.is_admin;adminNav()}
   sb.rpc("my_status").then(function(s){if(s&&s.data&&s.data.blocked){sb.auth.signOut().then(function(){alert("Your account has been suspended. Please contact support.");location.reload()})}},function(){});
-  if($("wa-bal"))$("wa-bal").textContent="$"+W.bal.toFixed(2);wtrack();dbNotifs();loadTeam();loadDailyReferrals();dayBreak();if($("profile")&&$("profile").classList.contains("on")){try{profShow()}catch(e){}}
+  if($("wa-bal"))$("wa-bal").textContent="$"+W.bal.toFixed(2);wtrack();dbNotifs();pollTeam(!quiet);dayBreak();if($("profile")&&$("profile").classList.contains("on")){try{profShow()}catch(e){}}
   render();if(PAYID)payView();if(!quiet)loadReq();
  })
 }
 var WT=null;
 var IPLOG=false;
 function logIp(){if(IPLOG||!sb)return;IPLOG=true;try{var d=localStorage.getItem("pc_dev");if(!d){d=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Math.random()).slice(2)+Date.now();localStorage.setItem("pc_dev",d)}sb.rpc("log_my_ip",{p_device:d}).then(function(){},function(){})}catch(e){}}
-function startWallet(){logIp();loadWallet();pinStatus();loadTeam();loadDailyReferrals();dayBreak();clearInterval(WT);WT=setInterval(function(){if(!document.hidden){loadWallet(true);loadTeam();loadDailyReferrals();if(IS_ADMIN&&$("admin").classList.contains("on"))admLoad()}},20000)}
-document.addEventListener("visibilitychange",function(){if(!document.hidden&&WT)loadWallet(true)});
+var LTM=0;
+/* balance refreshes every 30 s; the heavier team and referral data every ~90 s; everything refreshes at once when the tab is opened again */
+function pollTeam(f){var n=Date.now();if(f||n-LTM>80000){LTM=n;loadTeam();loadDailyReferrals()}}
+function startWallet(){logIp();loadWallet();pinStatus();pollTeam(true);dayBreak();clearInterval(WT);WT=setInterval(function(){if(!document.hidden){loadWallet(true);pollTeam();if(IS_ADMIN&&$("admin").classList.contains("on"))admLoad()}},30000)}
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&WT){loadWallet(true);pollTeam()}});
 function wRow(r,k){var x=k==="dep"&&r.st==="PENDING"?' <button class="btn sm" data-pay="'+r.id+'" style="padding:3px 12px">Pay</button>':"";return'<div class="wal-row"><span>'+r.d+' &middot; USDT</span><span>$'+r.a.toFixed(2)+' <span class="tag '+(r.st==="CREDITED"||r.st==="PAID"?"ok":"pd")+'">'+r.st+'</span>'+x+'</span></div>'}
 function wallet(){
  var pd=W.dep.filter(function(r){return r.st==="PENDING"}).reduce(function(a,r){return a+r.a},0);
