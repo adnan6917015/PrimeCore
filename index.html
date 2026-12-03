@@ -584,7 +584,6 @@ input:focus,select:focus,textarea:focus{transform:translateY(-1px)}
 .logo{direction:ltr}
 .top{transition:background .2s ease}
 .top.sc{background:var(--bg)!important;border-bottom:1px solid var(--line)!important}
-.c .v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 </style>
 <style>
 .atabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 16px;padding:2px 0 6px;scrollbar-width:none}
@@ -921,8 +920,7 @@ function done(){return D.claims.filter(function(c){return c.st==="SUCCESS"}).red
 
 var WDF=5;
 var PCR=30,PCL=[],PCB=[];
-function usd(n){n=Number(n)||0;return"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
-function pm(v){return usd(v)}
+function pm(v){return"$"+Number(v).toFixed(2)}
 function dk(t){var d=new Date(t);return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function pfmt(k){var q=k.split("-");return new Date(+q[0],+q[1]-1,+q[2]).toLocaleDateString((window.DL&&DL[lang])||"en",{month:"short",day:"numeric"})}
 function pnice(mx){if(!(mx>0))return 1;var e=Math.pow(10,Math.floor(Math.log(mx)/Math.LN10)),f=mx/e,n=f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10;return n*e}
@@ -1241,7 +1239,7 @@ function wtrack(){
 }
 function stats(){
  $("gr").innerHTML=T("Welcome back")+", <b>"+esc(D.name)+"</b>";
- var m=function(n){return usd(n)},sm=function(a,k){return a.filter(function(r){return r.st===k}).reduce(function(t,r){return t+r.a},0)};
+ var m=function(n){return"$"+Number(n).toFixed(2)},sm=function(a,k){return a.filter(function(r){return r.st===k}).reduce(function(t,r){return t+r.a},0)};
  var PL=plans(),dly=PL.filter(function(x){return x.active}).reduce(function(t,x){return t+x.daily},0),ern=PL.reduce(function(t,x){return t+x.earned},0),nxt=PL.filter(function(x){return x.active}).sort(function(a,b){return b.start-a.start})[0];
  var dep=sm(W.dep,"CREDITED"),wdp=sm(W.wd,"PAID"),wpe=sm(W.wd,"PENDING"),pk=PK[D.pkg],refs=Math.max(D.refs,TREE.children.length);
  var card=function(s){return'<div class="c st hv '+(s[3]||"")+'"><small>'+s[0]+'</small><div class="v">'+s[1]+'</div><div class="sub">'+s[2]+'</div></div>'};
@@ -1364,7 +1362,7 @@ function loadWallet(quiet){
   W.dep.forEach(function(x){if(old.indexOf(x.id)>-1&&x.st==="CREDITED"){burst(innerWidth/2,innerHeight/3);sfx.ok();toast("Deposit confirmed: $"+x.a.toFixed(2));primeNotify("Deposit confirmed","$"+x.a.toFixed(2)+" USDT credited. Your 100-day plan has started.")}});
   if(d.is_admin!==IS_ADMIN){IS_ADMIN=!!d.is_admin;adminNav()}
   sb.rpc("my_status").then(function(s){if(s&&s.data&&s.data.blocked){sb.auth.signOut().then(function(){alert("Your account has been suspended. Please contact support.");location.reload()})}},function(){});
-  if($("wa-bal"))$("wa-bal").textContent=usd(W.bal);wtrack();dbNotifs();pollTeam(!quiet);dayBreak();if($("profile")&&$("profile").classList.contains("on")){try{profShow()}catch(e){}}
+  if($("wa-bal"))$("wa-bal").textContent="$"+W.bal.toFixed(2);wtrack();dbNotifs();pollTeam(!quiet);dayBreak();if($("profile")&&$("profile").classList.contains("on")){try{profShow()}catch(e){}}
   render();if(PAYID)payView();if(!quiet)loadReq();
  })
 }
@@ -1380,9 +1378,9 @@ function wRow(r,k){var x=k==="dep"&&r.st==="PENDING"?' <button class="btn sm" da
 function wallet(){
  var pd=W.dep.filter(function(r){return r.st==="PENDING"}).reduce(function(a,r){return a+r.a},0);
  var pw=W.wd.filter(function(r){return r.st==="PENDING"}).reduce(function(a,r){return a+r.a},0);
- $("wbal").textContent=usd(W.bal);
- $("wdp").textContent=usd(pd);
- $("wwp").textContent=usd(pw);
+ $("wbal").textContent="$"+W.bal.toFixed(2);
+ $("wdp").textContent="$"+pd.toFixed(2);
+ $("wwp").textContent="$"+pw.toFixed(2);
  $("wdh").innerHTML=W.dep.length?W.dep.map(function(r){return wRow(r,"dep")}).join(""):'<p class="mu" style="font-size:14px">No deposits yet.</p>';
  $("wwh").innerHTML=W.wd.length?W.wd.map(function(r){return wRow(r,"wd")}).join(""):'<p class="mu" style="font-size:14px">No withdrawals yet.</p>';
  document.querySelectorAll("[data-pay]").forEach(function(b){b.onclick=function(){openPay(b.dataset.pay)}});
@@ -2045,12 +2043,6 @@ new MutationObserver(sync).observe(a,{attributes:true,attributeFilter:["class"]}
 (function(){var t=document.querySelector(".top");if(!t)return;
  function f(e){var y=window.pageYOffset||document.documentElement.scrollTop||0,m=e&&e.target&&e.target.scrollTop;t.classList.toggle("sc",(m||y)>6)}
  window.addEventListener("scroll",f,{passive:true});document.addEventListener("scroll",f,true);f()})();
-/* big numbers shrink to fit their card, so nothing ever sticks out (for example $30,000.00 on a small phone) */
-function fitV(){var L=document.querySelectorAll(".c .v,#wbal,#wdp,#wwp");for(var i=0;i<L.length;i++){var e=L[i];e.style.fontSize="";if(!e.clientWidth)continue;var cs=parseFloat(getComputedStyle(e).fontSize)||28,n=0;while(e.scrollWidth>e.clientWidth+1&&cs>13&&n<40){cs-=1;e.style.fontSize=cs+"px";n++}}
- var G=document.querySelectorAll("#stg .v");if(G.length){var mn=99;for(var k=0;k<G.length;k++){var f=parseFloat(getComputedStyle(G[k]).fontSize)||28;if(f<mn)mn=f}for(var k=0;k<G.length;k++)G[k].style.fontSize=mn+"px"}}
-(function(){var q=0;function go(){clearTimeout(q);q=setTimeout(fitV,40)}
- window.addEventListener("resize",go);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(go);
- new MutationObserver(go).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["class"]});go()})();
 </script>
 </body>
 </html>
